@@ -1,7 +1,8 @@
-streamlit
-pandas
-numpy
-tensorflow
-scikit-learn
-matplotlib
-joblib
+# Pinned dependencies for reproducible time-series weather forecasting
+tensorflow-cpu==2.21.0
+scikit-learn==1.9.1
+pandas==3.0.5
+numpy==2.2.6
+streamlit==1.61.1
+matplotlib==3.10.5
+joblib==1.6.0
