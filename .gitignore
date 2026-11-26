@@ -12,6 +12,13 @@ env/
 *Report*.pdf
 *Report*.docx
 
-# OS specific files
+# OS and Editor files
 .DS_Store
 Thumbs.db
+.vscode/
+
+# Intermediate and experiment checkpoints
+models/
+test_run.keras
+test_run_meta.json
+run_experiments.py

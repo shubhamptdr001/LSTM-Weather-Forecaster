@@ -1,0 +1,111 @@
+{
+  "best_model": "LSTM (Notebook Reproduction)",
+  "best_model_val_mae": 2.3756,
+  "best_model_test_mae": 2.0463,
+  "best_model_test_rmse": 2.7317,
+  "best_model_test_r2": 0.4871,
+  "persistence_test_mae": 1.9785,
+  "all_results": {
+    "Persistence (T now)": {
+      "mae": 1.9785,
+      "rmse": 2.7555,
+      "r2": 0.4781,
+      "pct_improvement": 0.0,
+      "type": "Baseline",
+      "description": "Predicts T(t+24h) = T(t)"
+    },
+    "24h Moving Average": {
+      "mae": 2.3477,
+      "rmse": 3.3055,
+      "r2": 0.249,
+      "pct_improvement": -18.66,
+      "type": "Baseline",
+      "description": "Mean temperature over past 24h window"
+    },
+    "Ridge Regression": {
+      "mae": 2.2796,
+      "rmse": 2.8812,
+      "r2": 0.4294,
+      "pct_improvement": -15.22,
+      "type": "Baseline",
+      "description": "L2 linear regression on flattened 144x5 window"
+    },
+    "LSTM (Notebook Reproduction)": {
+      "mae": 2.0463,
+      "rmse": 2.7317,
+      "r2": 0.4871,
+      "pct_improvement": -3.43,
+      "val_mae": 2.3756,
+      "val_rmse": 3.0351,
+      "val_r2": 0.5934,
+      "type": "Model Comparison",
+      "description": "lstm (10min, absolute, all)"
+    },
+    "Stacked LSTM (64->32)": {
+      "mae": 2.4648,
+      "rmse": 3.1372,
+      "r2": 0.3235,
+      "pct_improvement": -24.58,
+      "val_mae": 2.4045,
+      "val_rmse": 3.0567,
+      "val_r2": 0.5876,
+      "type": "Model Comparison",
+      "description": "stacked_lstm (10min, absolute, all)"
+    },
+    "GRU (64)": {
+      "mae": 2.0583,
+      "rmse": 2.732,
+      "r2": 0.4869,
+      "pct_improvement": -4.03,
+      "val_mae": 2.4182,
+      "val_rmse": 3.103,
+      "val_r2": 0.575,
+      "type": "Model Comparison",
+      "description": "gru (10min, absolute, all)"
+    },
+    "Transformer Encoder": {
+      "mae": 2.9473,
+      "rmse": 3.6834,
+      "r2": 0.0674,
+      "pct_improvement": -48.97,
+      "val_mae": 3.3302,
+      "val_rmse": 4.107,
+      "val_r2": 0.2556,
+      "type": "Model Comparison",
+      "description": "transformer (10min, absolute, all)"
+    },
+    "LSTM without Time Features": {
+      "mae": 2.1358,
+      "rmse": 2.7887,
+      "r2": 0.4654,
+      "pct_improvement": -7.95,
+      "val_mae": 2.4144,
+      "val_rmse": 3.1098,
+      "val_r2": 0.5732,
+      "type": "Feature Ablation",
+      "description": "lstm (10min, absolute, no_time)"
+    },
+    "LSTM with Residual Target": {
+      "mae": 2.2492,
+      "rmse": 2.8567,
+      "r2": 0.4391,
+      "pct_improvement": -13.68,
+      "val_mae": 2.4382,
+      "val_rmse": 3.1049,
+      "val_r2": 0.5745,
+      "type": "Target Ablation",
+      "description": "lstm (10min, residual, all)"
+    },
+    "Hourly LSTM (24h window)": {
+      "mae": 2.0331,
+      "rmse": 2.7034,
+      "r2": 0.4951,
+      "pct_improvement": -3.42,
+      "val_mae": 2.488,
+      "val_rmse": 3.1989,
+      "val_r2": 0.5456,
+      "type": "Resolution Comparison",
+      "description": "lstm (hourly, absolute, all)"
+    }
+  }
+}
