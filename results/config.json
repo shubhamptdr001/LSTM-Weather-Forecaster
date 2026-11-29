@@ -1,0 +1,21 @@
+{
+  "RUN_V1_REPRO": true,
+  "data_path": "cleaned_weather.csv",
+  "resolution": "10min",
+  "train_ratio": 0.7,
+  "val_ratio": 0.15,
+  "test_ratio": 0.15,
+  "gap": 288,
+  "seq_len": 144,
+  "horizon": 144,
+  "best_model": "LSTM (Notebook Reproduction)",
+  "features": [
+    "T",
+    "rh",
+    "p",
+    "wv",
+    "SWDR",
+    "hour_sin",
+    "hour_cos"
+  ]
+}

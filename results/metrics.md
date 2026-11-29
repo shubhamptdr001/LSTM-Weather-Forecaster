@@ -15,3 +15,4 @@ Train/Val/Test split protocol: Chronological 70% / 15% / 15% with a 288-step (48
 | Feature Ablation | **LSTM without Time Features** | 2.4144 | **2.1358** | 2.7887 | 0.4654 | -7.95% |
 | Target Ablation | **LSTM with Residual Target** | 2.4382 | **2.2492** | 2.8567 | 0.4391 | -13.68% |
 | Resolution Comparison | **Hourly LSTM (24h window)** | 2.4880 | **2.0331** | 2.7034 | 0.4951 | -3.42% |
+| Legacy Baseline (Leakage) | **Original Notebook Setup (V1 Leaky Repro)** | 2.1223 | **2.3764** | 3.0731 | 0.6219 | -8.94% |

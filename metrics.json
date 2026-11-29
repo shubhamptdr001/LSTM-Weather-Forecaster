@@ -106,6 +106,17 @@
       "val_r2": 0.5456,
       "type": "Resolution Comparison",
       "description": "lstm (hourly, absolute, all)"
+    },
+    "Original Notebook Setup (V1 Leaky Repro)": {
+      "mae": 2.3764,
+      "rmse": 3.0731,
+      "r2": 0.6219,
+      "pct_improvement": -8.94,
+      "val_mae": 2.1223,
+      "val_rmse": 2.6697,
+      "val_r2": null,
+      "type": "Legacy Baseline (Leakage)",
+      "description": "Original Notebook (80/20, full-fit scaler, batch 32, epochs 50, no gap)"
     }
   }
 }

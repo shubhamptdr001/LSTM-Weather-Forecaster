@@ -18,12 +18,15 @@ import json
 import argparse
 import numpy as np
 import pandas as pd
+import matplotlib
+matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 import tensorflow as tf
 from sklearn.linear_model import Ridge
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
+from custom_layers import PositionalEncoding, TransformerEncoderBlock
 from preprocess import (
     load_and_clean_data, split_data, fit_scalers, 
     save_scalers, load_scalers, create_sliding_windows
@@ -186,7 +189,147 @@ def generate_plots(y_true, y_pred, timestamps, model_name, output_dir='results')
     plt.close(fig)
     print(f"Saved: {plot3_path}")
 
-def run_evaluation_suite(data_path='cleaned_weather.csv', epochs=10, batch_size=128):
+    # 4. Composite Best Model Diagnostic Plot: results/best_model_plots.png
+    fig_comp = plt.figure(figsize=(15, 10), dpi=200)
+    gs = fig_comp.add_gridspec(2, 2, height_ratios=[1.2, 1])
+
+    # Top: Actual vs Predicted
+    ax1 = fig_comp.add_subplot(gs[0, :])
+    ax1.plot(timestamps, y_true, label='Actual Temperature (Ground Truth)', color='#1f77b4', linewidth=1.2, alpha=0.9)
+    ax1.plot(timestamps, y_pred, label=f'Forecast (+24h): {model_name}', color='#d62728', linewidth=1.2, linestyle='--', alpha=0.85)
+    ax1.xaxis.set_major_locator(mdates.DayLocator(interval=5))
+    ax1.xaxis.set_major_formatter(mdates.DateFormatter('%b %d\n%Y'))
+    ax1.set_ylabel('Temperature (°C)', fontsize=11, fontweight='bold')
+    ax1.set_xlabel('Forecast Timestamp (t + 24 hours)', fontsize=11, fontweight='bold')
+    ax1.set_title(f'24-Hour Ahead Weather Forecast: Actual vs. Predicted on Unseen Test Segment\nModel: {model_name}', fontsize=12, pad=10)
+    ax1.legend(frameon=True, loc='upper right')
+    ax1.grid(True, linestyle='--', alpha=0.5)
+
+    # Bottom Left: Residual Distribution
+    ax2 = fig_comp.add_subplot(gs[1, 0])
+    ax2.hist(residuals, bins=50, density=True, color='#2ca02c', alpha=0.65, edgecolor='black', linewidth=0.5)
+    ax2.plot(x_grid, norm_pdf, color='#d62728', linewidth=1.8, label=f'Normal Fit (μ={mean_err:+.2f}°C, σ={std_err:.2f}°C)')
+    ax2.axvline(0, color='black', linestyle=':', linewidth=1.2)
+    ax2.axvline(mean_err, color='red', linestyle='--', linewidth=1.2, label=f'Mean Bias: {mean_err:+.2f}°C')
+    ax2.set_xlabel('Prediction Residual (Actual - Predicted) [°C]', fontsize=10, fontweight='bold')
+    ax2.set_ylabel('Probability Density', fontsize=10, fontweight='bold')
+    ax2.set_title(f'Test Residual Error Distribution ({model_name})', fontsize=11, pad=10)
+    ax2.legend(frameon=True, loc='upper right')
+    ax2.grid(True, linestyle='--', alpha=0.5)
+
+    # Bottom Right: MAE by Hour of Day
+    ax3 = fig_comp.add_subplot(gs[1, 1])
+    bars = ax3.bar(mae_by_hour.index, mae_by_hour.values, color='#3b528b', edgecolor='black', linewidth=0.6, alpha=0.85)
+    ax3.set_xticks(range(24))
+    ax3.set_xlabel('Hour of Day (UTC)', fontsize=10, fontweight='bold')
+    ax3.set_ylabel('Mean Absolute Error (°C)', fontsize=10, fontweight='bold')
+    ax3.set_title('Forecasting MAE by Hour of Day (Diurnal Error Profile)', fontsize=11, pad=10)
+    ax3.axhline(np.mean(mae_by_hour.values), color='red', linestyle='--', linewidth=1.2, label=f'Mean MAE: {np.mean(mae_by_hour.values):.2f}°C')
+    ax3.legend(frameon=True, loc='upper right')
+    ax3.grid(True, linestyle='--', alpha=0.5)
+
+    plt.tight_layout()
+    best_plot_path = os.path.join(output_dir, 'best_model_plots.png')
+    fig_comp.savefig(best_plot_path)
+    plt.close(fig_comp)
+    print(f"Saved: {best_plot_path}")
+
+def run_v1_reproduction(data_path='cleaned_weather.csv', epochs=50, batch_size=32, seed=42):
+    """
+    Exact reproduction of the original main.ipynb setup:
+    1. Features: ['T', 'rh', 'p', 'wv', 'SWDR']
+    2. Scaler fit on entire dataset (DATA LEAKAGE)
+    3. 80/20 chronological sequence split (NO buffer gap)
+    4. Model: LSTM(64) + Dropout(0.2) + Dense(32) + Dense(1)
+    5. Fit: epochs=50, batch_size=32, validation_split=0.1, early stopping
+    6. Evaluate on full test set (MAE, RMSE, R2, vs persistence)
+    """
+    from sklearn.preprocessing import MinMaxScaler
+    tf.keras.utils.set_random_seed(seed)
+    
+    print("\n" + "=" * 78)
+    print("RUNNING V1 REPRODUCTION (Original main.ipynb setup with Data Leakage)")
+    print("=" * 78)
+    
+    df = pd.read_csv(data_path)
+    df['date'] = pd.to_datetime(df['date'])
+    df.set_index('date', inplace=True)
+    
+    features = ['T', 'rh', 'p', 'wv', 'SWDR']
+    df_feat = df[features].dropna()
+    
+    # LEAKAGE: Fit MinMaxScaler on entire dataset before splitting
+    scaler_x = MinMaxScaler()
+    scaler_y = MinMaxScaler()
+    X_scaled = scaler_x.fit_transform(df_feat)
+    y_scaled = scaler_y.fit_transform(df_feat[['T']])
+    
+    window_size = 144
+    forecast_horizon = 144
+    
+    X, y, t_curr, y_true = [], [], [], []
+    for i in range(len(X_scaled) - window_size - forecast_horizon + 1):
+        X.append(X_scaled[i : i + window_size])
+        y.append(y_scaled[i + window_size + forecast_horizon - 1])
+        t_curr.append(df_feat['T'].iloc[i + window_size - 1])
+        y_true.append(df_feat['T'].iloc[i + window_size + forecast_horizon - 1])
+        
+    X = np.array(X)
+    y = np.array(y)
+    t_curr = np.array(t_curr)
+    y_true = np.array(y_true)
+    
+    # 80/20 chronological split (no gap)
+    split_idx = int(len(X) * 0.8)
+    X_train, X_test = X[:split_idx], X[split_idx:]
+    y_train, y_test = y[:split_idx], y[split_idx:]
+    t_curr_test = t_curr[split_idx:]
+    y_test_true = y_true[split_idx:]
+    
+    model = tf.keras.Sequential([
+        tf.keras.layers.LSTM(64, return_sequences=False, input_shape=(window_size, len(features))),
+        tf.keras.layers.Dropout(0.2),
+        tf.keras.layers.Dense(32, activation='relu'),
+        tf.keras.layers.Dense(1)
+    ], name="v1_reproduction_lstm")
+    
+    model.compile(optimizer=tf.keras.optimizers.Adam(learning_rate=0.001), loss='mse', metrics=['mae'])
+    
+    early_stopping = tf.keras.callbacks.EarlyStopping(
+        monitor='val_loss', patience=3, restore_best_weights=True, verbose=1
+    )
+    
+    history = model.fit(
+        X_train, y_train,
+        epochs=epochs,
+        batch_size=batch_size,
+        validation_split=0.1,
+        callbacks=[early_stopping],
+        verbose=1
+    )
+    
+    val_mae_scaled = min(history.history['val_mae'])
+    val_mae_c = float(val_mae_scaled * (scaler_y.data_max_[0] - scaler_y.data_min_[0]))
+    
+    # Evaluate on test set
+    preds_scaled = model.predict(X_test, batch_size=batch_size, verbose=0)
+    preds = scaler_y.inverse_transform(preds_scaled).flatten()
+    
+    pers_mae = float(mean_absolute_error(y_test_true, t_curr_test))
+    metrics = evaluate_metrics(y_test_true, preds, pers_mae=pers_mae)
+    
+    v1_result = {
+        **metrics,
+        'val_mae': round(val_mae_c, 4),
+        'val_rmse': round(float(np.sqrt(min(history.history['val_loss']) * (scaler_y.data_max_[0] - scaler_y.data_min_[0])**2)), 4),
+        'val_r2': None,
+        'type': 'Legacy Baseline (Leakage)',
+        'description': 'Original Notebook (80/20, full-fit scaler, batch 32, epochs 50, no gap)'
+    }
+    print(f"V1 Reproduction Results: Val MAE: {val_mae_c:.4f}°C, Test MAE: {metrics['mae']:.4f}°C, Test RMSE: {metrics['rmse']:.4f}°C, Test R²: {metrics['r2']:.4f}")
+    return v1_result
+
+def run_evaluation_suite(data_path='cleaned_weather.csv', epochs=10, batch_size=128, force_retrain=False, run_v1_repro=False):
     """
     Executes all baselines, models, target ablations, and feature ablations.
     Selects best model by validation MAE, evaluates on test set once,
@@ -223,6 +366,7 @@ def run_evaluation_suite(data_path='cleaned_weather.csv', epochs=10, batch_size=
     
     for display_name, m_type, res, target_mode, feat_mode, category in experiments:
         save_path = f"models/model_{m_type}_{res}_{target_mode}_{feat_mode}.keras"
+        meta_path = f"models/model_{m_type}_{res}_{target_mode}_{feat_mode}_meta.json"
         print("\n" + "=" * 78)
         print(f"RUNNING EXPERIMENT: {display_name}")
         print("=" * 78)
@@ -241,7 +385,14 @@ def run_evaluation_suite(data_path='cleaned_weather.csv', epochs=10, batch_size=
             data_path=data_path
         )
         
-        model, meta = train_model(args)
+        if (not force_retrain) and os.path.exists(save_path) and os.path.exists(meta_path):
+            print(f"Loading existing trained model from {save_path}...")
+            model = tf.keras.models.load_model(save_path)
+            with open(meta_path, 'r') as f:
+                meta = json.load(f)
+        else:
+            model, meta = train_model(args)
+            
         trained_models[display_name] = {
             'model': model,
             'meta': meta,
@@ -325,7 +476,12 @@ def run_evaluation_suite(data_path='cleaned_weather.csv', epochs=10, batch_size=
     print("\nGenerating diagnostic plots for the best model...")
     generate_plots(best_test_true, best_test_preds, best_test_timestamps, best_model_name, output_dir='results')
     
-    # 6. Save results/metrics.json and root metrics.json
+    # 6. Optional Legacy V1 Reproduction Run
+    if run_v1_repro:
+        v1_res = run_v1_reproduction(data_path=data_path, epochs=50, batch_size=32)
+        all_results["Original Notebook Setup (V1 Leaky Repro)"] = v1_res
+
+    # 7. Save results/metrics.json and root metrics.json
     metrics_payload = {
         'best_model': best_model_name,
         'best_model_val_mae': round(best_val_mae, 4),
@@ -342,7 +498,51 @@ def run_evaluation_suite(data_path='cleaned_weather.csv', epochs=10, batch_size=
         json.dump(metrics_payload, f, indent=2)
     print("Saved 'results/metrics.json' and 'metrics.json'.")
     
-    # 7. Generate results/metrics.md Markdown table
+    # 8. Save results/metrics.csv
+    csv_rows = []
+    for name, res in all_results.items():
+        cat = res.get('type', 'Model')
+        v_mae = res.get('val_mae')
+        v_mae_str = f"{v_mae:.4f}" if isinstance(v_mae, (int, float)) else "-"
+        t_mae = f"{res['mae']:.4f}"
+        t_rmse = f"{res['rmse']:.4f}"
+        t_r2 = f"{res['r2']:.4f}"
+        pct = res['pct_improvement']
+        pct_str = f"{pct:+.2f}%" if pct != 0.0 else "0.00% (ref)"
+        csv_rows.append({
+            'Category': cat,
+            'Model': name,
+            'Val MAE (°C)': v_mae_str,
+            'Test MAE (°C)': t_mae,
+            'Test RMSE (°C)': t_rmse,
+            'Test R²': t_r2,
+            '% MAE gain vs persistence': pct_str
+        })
+    df_metrics = pd.DataFrame(csv_rows)
+    df_metrics.to_csv('results/metrics.csv', index=False)
+    print("Saved 'results/metrics.csv'.")
+
+    # 9. Save config.json
+    config_dict = {
+        'RUN_V1_REPRO': run_v1_repro,
+        'data_path': data_path,
+        'resolution': '10min',
+        'train_ratio': 0.70,
+        'val_ratio': 0.15,
+        'test_ratio': 0.15,
+        'gap': 288,
+        'seq_len': 144,
+        'horizon': 144,
+        'best_model': best_model_name,
+        'features': ['T', 'rh', 'p', 'wv', 'SWDR', 'hour_sin', 'hour_cos']
+    }
+    with open('config.json', 'w') as f:
+        json.dump(config_dict, f, indent=2)
+    with open('results/config.json', 'w') as f:
+        json.dump(config_dict, f, indent=2)
+    print("Saved 'config.json'.")
+
+    # 10. Generate results/metrics.md Markdown table
     md_lines = [
         "# Model Performance & Baseline Benchmark Results",
         "",
@@ -379,6 +579,13 @@ if __name__ == '__main__':
     parser.add_argument('--run_all', action='store_true', help='Run full end-to-end benchmark suite')
     parser.add_argument('--epochs', type=int, default=10, help='Max epochs per model in suite')
     parser.add_argument('--batch_size', type=int, default=128, help='Batch size')
+    parser.add_argument('--force_retrain', action='store_true', help='Force retraining of models')
+    parser.add_argument('--run_v1_repro', action='store_true', help='Execute legacy V1 reproduction model')
     args = parser.parse_args()
     
-    run_evaluation_suite(epochs=args.epochs, batch_size=args.batch_size)
+    run_evaluation_suite(
+        epochs=args.epochs,
+        batch_size=args.batch_size,
+        force_retrain=args.force_retrain,
+        run_v1_repro=args.run_v1_repro
+    )
